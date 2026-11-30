@@ -38,20 +38,20 @@ struct YawPIDAction : Action {
 struct ProfiledDriveAction : Action {
   KinematicConstraints constraints;
   TrapezoidalProfile profile;
-
   PID positionPID{profilePIDConstants};
-  double refPos = 0;
-  double refVel = 0;
-  double setpoint;
-  double finalVelocity;
-  double error;
-  double angle;
-  double measurement = 0;
-  bool started = false;
+
+  WorldCoord origin;
+  WorldCoord target;
+
+  double initialSpeed;
+  double finalSpeed;
+  double time = 0;
+
   Pose prevCoord;
 
-  ProfiledDriveAction(double setpoint, double angle, double finalVelocity,
-                      double maxSpeed = DRIVE_DEFAULT_MAX_SPEED);
+  ProfiledDriveAction(WorldCoord origin, WorldCoord target,
+                      double initialSpeed, double finalSpeed,
+                      double maxSpeed);
   PID irPID = PID{IRadjust};
   PID gyroPID = PID{rot90PIDConstants};
 

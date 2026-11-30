@@ -51,70 +51,46 @@ void YawPIDAction::end(Robot &r) {
   p.resetAccum();
 }
 
-ProfiledDriveAction::ProfiledDriveAction(double setpoint, double angle,
-                                         double finalVelocity, double maxSpeed)
-    : constraints{maxSpeed, MAX_ACCEL_M_S2 * DRIVE_ACCEL_SCALE},
-      profile(constraints), setpoint(setpoint), finalVelocity(finalVelocity),
-      error(setpoint), angle(angle) {}
+ProfiledDriveAction::ProfiledDriveAction(WorldCoord origin, WorldCoord target,
+                                         double initialVelocity, double finalVelocity,
+                                         double maxSpeed)
+    : initialSpeed{initialVelocity}, finalSpeed{finalVelocity},
+      constraints{maxSpeed, MAX_ACCEL_M_S2 * DRIVE_ACCEL_SCALE},
+      profile(constraints), origin(origin), target(target)
+{
+
+}
 
 void ProfiledDriveAction::run(Robot &r) {
-  const std::array<Pose, 4> &ir = r.getSensorState();
-  const std::array<Pose, 4> &irAvg = r.getAverageSensorState();
-  if (irAvg[0].xy.hypot() < FRONT_WALL_STOP_DISTANCE) {
-    finalVelocity = 0;
-    canceled = true;
-  }
-  double avgSpeed =
-      0.5 * (std::abs(r.getDriveSpeedLeft()) + std::abs(r.getDriveSpeedRight()));
-  bool velOk = (finalVelocity == 0) ? (avgSpeed < VEL_TOL) : true;
-  r.io.printf("[drive] error: %f\tavgSpeed: %f\n", error, avgSpeed);
-  r.io.printf("[drive] %d\n", std::abs(error) < DRIVE_POS_TOL && velOk);
-  if (std::abs(error) < DRIVE_POS_TOL && velOk) {
-    canceled = true;
-    return;
-  }
-  if (canceled) {
-    return;
-  }
   Pose w = r.getWorldCoord();
-  if (!started) {
-    prevCoord = w;
-    double vForward = (r.getDriveSpeedLeft() + r.getDriveSpeedRight()) / 2.0;
-    refPos = measurement;
-    refVel = vForward * std::cos(w.theta - angle);
-    started = true;
+  double dt = r.getDt();
+  time += dt;
+
+  double speed = (r.getDriveSpeedLeft() + r.getDriveSpeedRight()) / 2.0;
+  double dist = (target - origin).hypot();
+  auto dir = (target - origin).normalized();
+  double measuredS = (w.xy - origin).dot(dir);
+
+  bool velOk = (finalSpeed == 0) ? (std::abs(speed) < VEL_TOL) : true;
+  bool distOk = (finalSpeed == 0) ? std::abs(dist - measuredS) < DRIVE_POS_TOL : measuredS >= dist - DRIVE_POS_TOL;  
+  if (distOk && velOk) {
+    canceled = true;
+    return;
   }
-  double dx = w.xy.x - prevCoord.xy.x;
-  double dy = w.xy.y - prevCoord.xy.y;
-  measurement += dx * std::cos(angle) + dy * std::sin(angle);
-  prevCoord = w;
-  error = setpoint - measurement;
-  auto ref = profile.calculate(r.getDt(), {refPos, refVel}, {setpoint, finalVelocity});
-  refPos = ref.position;
-  refVel = ref.velocity;
-  double v = refVel + positionPID.calculate(measurement, refPos, r.getDt());
+
+  auto ref = profile.calculate(time, {0, initialSpeed}, {dist, finalSpeed});
+
+  double v = ref.velocity + positionPID.calculate(measuredS, ref.position, dt);
   v = std::clamp(v, -constraints.maxSpeed, constraints.maxSpeed);
-  double c = 0;
-  double gyroError = angle - w.theta;
-  gyroError = std::atan2(std::sin(gyroError), std::cos(gyroError));
-  if (std::abs(ir.at(2).xy.x) < IR_VALID_RANGE &&
-      std::abs(ir.at(3).xy.x) < IR_VALID_RANGE) {
-    c = irPID.calculate(ir.at(3).xy.x, -ir.at(2).xy.x - IR_CENTER_OFFSET,
-                        r.getDt());
-  } else if (std::abs(ir.at(2).xy.x) < IR_VALID_RANGE) {
-    c = irPID.calculate(ir.at(2).xy.x, IR_LEFT_ONLY_SETPOINT, r.getDt());
-  } else if (std::abs(ir.at(3).xy.x) < IR_VALID_RANGE) {
-    c = irPID.calculate(ir.at(3).xy.x, IR_RIGHT_ONLY_SETPOINT, r.getDt());
-  }
-  c += gyroPID.calculate(-gyroError, 0, r.getDt());
-  r.driveVelocity(v - c, v + c);
+
+  r.driveVelocity(v, v);
 }
 
 void ProfiledDriveAction::end(Robot &r) {
-  if (finalVelocity == 0) {
+  if (finalSpeed == 0) {
     r.driveDuty(0, 0);
   } else {
-    r.driveVelocity(finalVelocity, finalVelocity);
+    r.driveVelocity(finalSpeed, finalSpeed);
   }
 }
 
