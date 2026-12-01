@@ -10,6 +10,7 @@ void StateMachine::init(Robot &r) {
 
   currentState = GoalState::GOAL_SEARCH;
   phase = phaseFor(currentState);
+  translator.init(Cell{0, 0}, START_XY, 0);
   r.init();
   a->begin(r);
 }
@@ -22,6 +23,7 @@ void StateMachine::initTest(Robot &r, const std::vector<Move> &moves,
 
   currentState = GoalState::TEST;
   phase = phaseFor(currentState);
+  translator.init(Cell{0, 0}, START_XY, 0);
   r.init();
   a->begin(r);
 }
@@ -39,6 +41,7 @@ void StateMachine::switchState(GoalState state, Robot &r) {
   switch (state) {
   case GoalState::FAST_PATH:
     startup = makeStartup();
+    translator.init(Cell{0, 0}, START_XY, 0);
     a = &startup;
     a->begin(r);
     r.driveDuty(0, 0);
@@ -84,10 +87,10 @@ void StateMachine::tick(Robot &r) {
   r.update();
 
   const Pose pose = r.getWorldCoord();
-  const Cell at = cellOf(pose);
+  const Cell at = translator.cell;
   const Dir facing = dirOf(pose.theta);
 
-  if (a->completed()) {
+if (a->completed()) {
     a->end(r);
     Action *prev = a;
     updateState(at, r);
@@ -104,12 +107,11 @@ void StateMachine::tick(Robot &r) {
     }
 
     r.map.allowUpdates(phase.mapping);
-    r.observe();
-    translator.goalCell = at;
+    r.observe(at);
 
     if (currentState == GoalState::TEST && testFast) {
       r.io.printf("[test_fast]\n");
-      translator.goalAngle = 2 * static_cast<int>(facing);
+      translator.octantAngle = 2 * static_cast<int>(facing);
       act = movesToAction(testMoves, FAST_SPEED);
       testIndex = testMoves.size();
     } else if (currentState == GoalState::TEST) {
@@ -119,7 +121,7 @@ void StateMachine::tick(Robot &r) {
       act = movesToAction(moves, EXPLORE_SPEED);
     } else if (currentState == GoalState::FAST_PATH) {
       r.io.printf("[fast_path]\n");
-      translator.goalAngle = 2 * static_cast<int>(facing); // octants
+      translator.octantAngle = 2 * static_cast<int>(facing); // octants
       act = movesToAction(planFastRoute(r.map, *phase.goal, at, facing),
                           FAST_SPEED);
     } else {

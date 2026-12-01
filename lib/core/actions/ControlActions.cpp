@@ -1,8 +1,22 @@
 #include "ControlActions.h"
 
 #include <array>
+#include <limits>
 
 #include "robot/Robot.h"
+
+inline double wrapAngle(double a) { return std::atan2(std::sin(a), std::cos(a)); }
+
+inline double arcRadius(const Pose &a, const Pose &b) {
+  double chord = (b.xy - a.xy).hypot();
+  double halfAngle = std::abs(wrapAngle(b.theta - a.theta)) / 2;
+  return halfAngle > 1e-9 ? chord / (2 * std::sin(halfAngle)) : std::numeric_limits<double>::infinity();
+}
+
+inline double arcLength(const Pose &a, const Pose &b) {
+  double dTheta = std::abs(wrapAngle(b.theta - a.theta));
+  return dTheta > 1e-9 ? arcRadius(a, b) * dTheta : (b.xy - a.xy).hypot();
+}
 
 void StopAction::run(Robot &r) {
   r.driveDuty(0.0, 0.0);
@@ -30,7 +44,7 @@ YawPIDAction::YawPIDAction(double setpoint) : setpoint(setpoint) {}
 void YawPIDAction::run(Robot &r) {
   double measure_r = r.getWorldCoord().theta;
   double error_raw = setpoint - measure_r;
-  error = std::atan2(std::sin(error_raw), std::cos(error_raw));
+  error = wrapAngle(error_raw);
 
   double avgSpeed =
       0.5 * (std::abs(r.getDriveSpeedLeft()) + std::abs(r.getDriveSpeedRight()));
@@ -94,39 +108,40 @@ void ProfiledDriveAction::end(Robot &r) {
   }
 }
 
-ProfiledRotationAction::ProfiledRotationAction(double angle)
+ProfiledRotationAction::ProfiledRotationAction(double targetTheta)
     : constraints{MAX_ROT_SPEED_RAD_S * ROTATION_MAX_SPEED_SCALE,
                   MAX_ROT_SPEED_RAD_S2 * ROTATION_ACCEL_SCALE},
-      profile(constraints), error(angle), setpoint(angle) {}
+      profile(constraints), targetTheta{targetTheta}
+{
+}
+
+void ProfiledRotationAction::begin(Robot &r) {
+  prevTheta = r.getWorldCoord().theta;
+  sweep = wrapAngle(targetTheta - prevTheta);
+  measured = 0;
+  time = 0;
+}
 
 void ProfiledRotationAction::run(Robot &r) {
-  double avgSpeed =
+  const double dt = r.getDt();
+  time += dt;
+
+  const double theta = r.getWorldCoord().theta;
+  measured += wrapAngle(theta - prevTheta);
+  prevTheta = theta;
+
+  const double avgSpeed =
       0.5 * (std::abs(r.getDriveSpeedLeft()) + std::abs(r.getDriveSpeedRight()));
-  bool velOk = (finalVelocity == 0) ? (avgSpeed < VEL_TOL) : true;
-  r.io.printf("error: %f\tavgSpeed: %f\n", error, avgSpeed);
-  if (std::abs(error) < ROTATION_POS_TOL && velOk) {
+  if (std::abs(sweep - measured) < ROTATION_POS_TOL && avgSpeed < VEL_TOL) {
     canceled = true;
     return;
   }
-  if (canceled) {
-    return;
-  }
-  Pose w = r.getWorldCoord();
-  if (!started) {
-    prevTheta = w.theta;
-    started = true;
-  }
-  double dTheta = w.theta - prevTheta;
-  dTheta = std::atan2(std::sin(dTheta), std::cos(dTheta));
-  measurement += dTheta;
-  prevTheta = w.theta;
-  error = setpoint - measurement;
-  auto ref = profile.calculate(r.getDt(), {refPos, refVel}, {setpoint, finalVelocity});
-  refPos = ref.position;
-  refVel = ref.velocity;
-  double omega = refVel + positionPID.calculate(measurement, refPos, r.getDt());
+
+  auto ref = profile.calculate(time, {0, 0}, {sweep, 0});
+  double omega = ref.velocity + positionPID.calculate(measured, ref.position, dt);
   omega = std::clamp(omega, -constraints.maxSpeed, constraints.maxSpeed);
-  double wheelSpeed = omega * WHEEL_SEPARATION_M / 2;
+
+  const double wheelSpeed = omega * WHEEL_SEPARATION_M / 2;
   r.driveVelocity(-wheelSpeed, wheelSpeed);
 }
 
@@ -134,67 +149,58 @@ void ProfiledRotationAction::end(Robot &r) {
   r.driveDuty(0, 0);
 }
 
-ProfiledCurveAction::ProfiledCurveAction(double radius, double angle,
-                                         double finalVelocity, double maxSpeed)
-    : constraints{maxSpeed > 0 ? maxSpeed
-                               : std::sqrt(COEF_FRICTION * 9.81 * radius) *
+ProfiledCurveAction::ProfiledCurveAction(Pose origin, Pose target,
+                                         double initialSpeed, double finalSpeed,
+                                         double maxSpeed)
+
+    : origin{origin}, target{target},
+      constraints{maxSpeed > 0 ? maxSpeed
+                               : std::sqrt(COEF_FRICTION * 9.81 *
+                                           arcRadius(origin, target)) *
                                      CURVE_FRICTION_SPEED_SCALE,
                   MAX_ACCEL_M_S2 * CURVE_ACCEL_SCALE},
-      profile(constraints), finalVelocity(finalVelocity), radius(radius),
-      setpoint(radius * angle), error(setpoint) {}
+      profile(constraints), initialSpeed(initialSpeed), finalSpeed(finalSpeed),
+      L(arcLength(origin, target))
+{
+}
 
 void ProfiledCurveAction::run(Robot &r) {
-  double avgSpeed =
-      0.5 * (std::abs(r.getDriveSpeedLeft()) + std::abs(r.getDriveSpeedRight()));
-  bool velOk = (finalVelocity == 0) ? (avgSpeed < VEL_TOL) : true;
-  r.io.printf("error: %f\tavgSpeed: %f\n", error, avgSpeed);
-  if (std::abs(error) < CURVE_POS_TOL && velOk) {
+  Pose w = r.getWorldCoord();
+  double dt = r.getDt();
+  time += dt;
+
+  double speed = (r.getDriveSpeedLeft() + r.getDriveSpeedRight()) / 2.0;
+  traveled += speed * dt;
+  double measuredS = traveled;
+  double dTheta = target.theta - origin.theta;
+  dTheta = wrapAngle(dTheta);
+  double curvature = dTheta / L; // rate the angle changes with respect to distance along the curve
+
+  bool velOk = (finalSpeed == 0) ? (std::abs(speed) < VEL_TOL) : true;
+  bool distOk = (finalSpeed == 0) ? std::abs(L - measuredS) < DRIVE_POS_TOL : measuredS >= L;
+
+  if (velOk && distOk) {
     canceled = true;
     return;
   }
-  if (canceled) {
-    return;
-  }
-  Pose w = r.getWorldCoord();
-  if (!started) {
-    prevTheta = w.theta;
-    double vForward = (r.getDriveSpeedLeft() + r.getDriveSpeedRight()) / 2.0;
-    refPos = std::abs(measurement);
-    refVel = vForward;
-    started = true;
-  }
-  double dTheta = w.theta - prevTheta;
-  dTheta = std::atan2(std::sin(dTheta), std::cos(dTheta));
-  measurement += dTheta * radius;
-  prevTheta = w.theta;
-  error = setpoint - measurement;
-  auto ref = profile.calculate(r.getDt(), {refPos, refVel},
-                               {std::abs(setpoint), finalVelocity});
-  refPos = ref.position;
-  refVel = ref.velocity;
-  double v =
-      refVel + positionPID.calculate(std::abs(measurement), refPos, r.getDt());
+
+  auto distRef = profile.calculate(time, {0, initialSpeed}, {L, finalSpeed});
+  double v = distRef.velocity + positionPID.calculate(measuredS, distRef.position, dt);
   v = std::clamp(v, -constraints.maxSpeed, constraints.maxSpeed);
+
+  double thetaRef = origin.theta + dTheta * std::clamp(measuredS / L, 0.0, 1.0);
+  double headingErr = wrapAngle(thetaRef - w.theta);
+
+  double omega = v * curvature + CURVE_HEADING_KP * headingErr;
   double halfTrack = WHEEL_SEPARATION_M / 2.0;
-  double outerRatio = (radius + halfTrack) / radius;
-  double innerRatio = (radius - halfTrack) / radius;
-  double c = 0;
 
-  double vOuter = v * outerRatio + c;
-  double vInner = v * innerRatio - c;
-
-  if (setpoint > 0) {
-    r.driveVelocity(vInner, vOuter);
-  } else {
-    r.driveVelocity(vOuter, vInner);
-  }
+  r.driveVelocity(v - omega * halfTrack, v + omega * halfTrack);
 }
 
 void ProfiledCurveAction::end(Robot &r) {
-  if (finalVelocity == 0) {
+  if (finalSpeed == 0) {
     r.driveDuty(0, 0);
   } else {
-    r.driveVelocity(finalVelocity, finalVelocity);
+    r.driveVelocity(finalSpeed, finalSpeed);
   }
-  irPID.resetAccum();
 }

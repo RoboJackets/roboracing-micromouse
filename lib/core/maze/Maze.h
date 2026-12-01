@@ -97,9 +97,9 @@ constexpr Cell octantOffset(int octant) {
   }
 }
 
-inline Cell cellOf(const Pose &w) {
-  return Cell{static_cast<int>(std::floor(w.xy.x / CELL_SIZE_METERS)),
-              static_cast<int>(std::floor(w.xy.y / CELL_SIZE_METERS))};
+inline Cell cellOf(const WorldCoord &w) {
+  return Cell{static_cast<int>(std::floor(w.x / CELL_SIZE_METERS)),
+              static_cast<int>(std::floor(w.y / CELL_SIZE_METERS))};
 }
 
 inline Dir dirOf(double theta) {

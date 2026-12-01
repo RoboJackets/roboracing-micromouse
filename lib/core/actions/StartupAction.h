@@ -1,6 +1,10 @@
 #pragma once
 #include "Action.h"
 #include "Constants.h"
+#include "Types.h"
+
+// Pose the robot is placed at in the start cell (0, 0), facing +y (octant 0).
+inline constexpr WorldCoord START_XY{CELL_SIZE_METERS / 2.0, ROBOT_LENGTH / 2};
 
 struct StartupAction : Action {
 

@@ -11,7 +11,7 @@ constexpr double OBSERVE_MAX_HEADING_ERROR = 0.2;
 constexpr double OBSERVE_MAX_ROTATION_RATE = 0.15;
 constexpr double OBSERVE_ENTRY_MARGIN = 0.1;
 
-constexpr double WALL_THRESHOLD_FRONT = 0.11;
+constexpr double WALL_THRESHOLD_FRONT = 0.23;
 constexpr double WALL_THRESHOLD_LEFT = 0.08;
 constexpr double WALL_THRESHOLD_RIGHT = 0.08;
 
@@ -26,9 +26,12 @@ constexpr double ROTATION_ACCEL_SCALE = 0.5;
 constexpr double CURVE_ACCEL_SCALE = 0.5;
 constexpr double CURVE_FRICTION_SPEED_SCALE = 0.3;
 
+constexpr double CURVE_HEADING_KP = 10;
+constexpr double CURVE_RADIAL_KP = 0;
+
 constexpr double DRIVE_DEFAULT_MAX_SPEED = 0.1;
 
-constexpr double IR_VALID_RANGE = 0.16;
+constexpr double IR_VALID_RANGE = 0.23;
 constexpr double IR_CENTER_OFFSET = 0.005;
 constexpr double IR_LEFT_ONLY_SETPOINT = -0.07;
 constexpr double IR_RIGHT_ONLY_SETPOINT = 0.07;

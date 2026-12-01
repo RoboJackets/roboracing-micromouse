@@ -43,11 +43,10 @@ void MazeMap::addBorderWalls() {
 }
 
 // adds walls to the maze map.
-void MazeMap::observe(const Pose &pose, double rotationRate,
+void MazeMap::observe(Cell at, const Pose &pose, double rotationRate,
                       const std::array<Pose, 4> &readings) {
   if (!updatesEnabled)
     return;
-  const Cell at = cellOf(pose);
   if (!inBounds(at))
     return;
 
