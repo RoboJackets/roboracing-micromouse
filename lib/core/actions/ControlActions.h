@@ -67,6 +67,7 @@ struct ProfiledRotationAction : Action {
   double measured = 0;
   double prevTheta = 0;
   double time = 0;
+  bool settling = false;
 
   explicit ProfiledRotationAction(double targetTheta);
 

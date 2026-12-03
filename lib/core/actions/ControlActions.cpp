@@ -97,7 +97,13 @@ void ProfiledDriveAction::run(Robot &r) {
   double v = ref.velocity + positionPID.calculate(measuredS, ref.position, dt);
   v = std::clamp(v, -constraints.maxSpeed, constraints.maxSpeed);
 
-  r.driveVelocity(v, v);
+  double c = 0; // correction
+  if (dist > 0) {
+    const double heading = std::atan2(dir.y, dir.x);
+    c += gyroPID.calculate(-wrapAngle(heading - w.theta), 0, dt);
+  }
+
+  r.driveVelocity(v - c, v + c);
 }
 
 void ProfiledDriveAction::end(Robot &r) {
@@ -120,6 +126,7 @@ void ProfiledRotationAction::begin(Robot &r) {
   sweep = wrapAngle(targetTheta - prevTheta);
   measured = 0;
   time = 0;
+  settling = false;
 }
 
 void ProfiledRotationAction::run(Robot &r) {
@@ -132,8 +139,13 @@ void ProfiledRotationAction::run(Robot &r) {
 
   const double avgSpeed =
       0.5 * (std::abs(r.getDriveSpeedLeft()) + std::abs(r.getDriveSpeedRight()));
-  if (std::abs(sweep - measured) < ROTATION_POS_TOL && avgSpeed < VEL_TOL) {
-    canceled = true;
+  if (!settling && std::abs(sweep - measured) < ROTATION_POS_TOL && avgSpeed < VEL_TOL)
+    settling = true;
+
+  if (settling) {
+    r.driveDuty(0, 0);
+    if (std::abs(r.getRotationRate()) < ROTATION_VEL_TOL)
+      canceled = true;
     return;
   }
 
