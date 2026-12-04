@@ -19,6 +19,6 @@ struct MazeMap {
 
   void allowUpdates(bool enabled) { updatesEnabled = enabled; }
 
-  void observe(const Pose &pose, double rotationRate,
+  void observe(Cell at, const Pose &pose, double rotationRate,
                const std::array<Pose, 4> &readings);
 };

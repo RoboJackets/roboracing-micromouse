@@ -42,8 +42,8 @@ struct Robot {
 
   bool buttonPressed() { return io.buttonPressed(); }
 
-  void observe() {
-    map.observe(odom.pose(), odom.rotationRate(), sensors.state());
+  void observe(Cell at) {
+    map.observe(at, odom.pose(), odom.rotationRate(), sensors.state());
   }
 
   void driveDuty(double left, double right) { drive.setDuty(io, left, right); }

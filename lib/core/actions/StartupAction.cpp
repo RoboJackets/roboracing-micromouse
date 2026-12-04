@@ -4,16 +4,13 @@
 
 void StartupAction::run(Robot &r) {
   r.setGyroOffset(-r.getGyroYaw() - M_PI / 2.0);
-  r.setWorldCoord(Pose{{CELL_SIZE_METERS / 2.0, ROBOT_LENGTH / 2}});
+  r.setWorldCoord(Pose{START_XY});
   canceled = true;
 }
 
 void DiagonalStartupAction::run(Robot &r) {
-  const double theta = M_PI / 4.0;
-  r.setGyroOffset(-r.getGyroYaw() - theta);
-  r.setWorldCoord(
-      WorldCoord{CELL_SIZE_METERS / 2.0 + ROBOT_LENGTH / 2 * std::cos(theta),
-                 CELL_SIZE_METERS + ROBOT_LENGTH / 2 * std::sin(theta), theta});
+  r.setGyroOffset(-r.getGyroYaw() - DIAGONAL_START.theta);
+  r.setWorldCoord(DIAGONAL_START);
   canceled = true;
 }
 
