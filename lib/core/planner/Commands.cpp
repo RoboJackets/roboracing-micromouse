@@ -193,8 +193,14 @@ std::unique_ptr<Action> CommandTranslator::translate(const Command& c, Robot& r,
       return makeCurveAction(c.amt, r, sp);
     case Command::Type::InPlaceTurn:
       return makeInPlaceTurnAction(c.amt, r, sp);
-    case Command::Type::Stop:
-      break;
+    case Command::Type::Stop: {
+      const WorldCoord center{CELL_SIZE_METERS * (cell.x + 0.5),
+                              CELL_SIZE_METERS * (cell.y + 0.5)};
+      auto action = std::make_unique<ProfiledDriveAction>(pose.xy, center, speed, 0, sp.maxSpeed);
+      pose.xy = center;
+      speed = 0;
+      return action;
+    }
   }
   return std::make_unique<StopAction>();
 }

@@ -5,7 +5,7 @@
 #include <fstream>
 
 constexpr double PRINT_PERIOD = 0.01;
-constexpr double MAX_SIM_TIME = 300;
+constexpr double MAX_SIM_TIME = 600;
 
 int main(int argc, char *argv[]) {
     SimIO simIO{};

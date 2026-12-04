@@ -37,6 +37,7 @@ void StateMachine::switchState(GoalState state, Robot &r) {
   }
   r.map.allowUpdates(false);
   phase = phaseFor(state);
+  parked = false;
 
   switch (state) {
   case GoalState::FAST_PATH:
@@ -93,6 +94,21 @@ void StateMachine::tick(Robot &r) {
 if (a->completed()) {
     a->end(r);
     Action *prev = a;
+
+    const bool exploring = currentState == GoalState::GOAL_SEARCH ||
+                           currentState == GoalState::RETURN;
+    if (exploring && atGoal(at, *phase.goal) && !parked) {
+      parked = true;
+      std::vector<std::unique_ptr<Action>> steps;
+      steps.push_back(std::make_unique<DeferredCommandAction>(
+          Command{Command::Type::InPlaceTurn, 0}, translator, EXPLORE_SPEED));
+      act = SequentialAction(std::move(steps));
+      a = &act;
+      a->begin(r);
+      a->run(r);
+      return;
+    }
+
     updateState(at, r);
 
     // hacky fix to allow the fastpath startup to run:
@@ -143,12 +159,8 @@ SequentialAction StateMachine::movesToAction(const std::vector<Move> &moves,
   const std::vector<Command> commands = CommandGenerator{}.exec(moves);
   std::vector<std::unique_ptr<Action>> steps;
   for (size_t i = 0; i < commands.size(); ++i) {
-    SpeedProfile sp = speed;
-    if (commands[i].type == Command::Type::Forward && i + 1 < commands.size() &&
-        commands[i + 1].type == Command::Type::Stop)
-      sp.driveFinalVelocity = 0;
     steps.push_back(
-        std::make_unique<DeferredCommandAction>(commands[i], translator, sp));
+        std::make_unique<DeferredCommandAction>(commands[i], translator, speed));
   }
   return SequentialAction(std::move(steps));
 }
