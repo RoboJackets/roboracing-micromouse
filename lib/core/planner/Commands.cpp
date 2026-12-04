@@ -110,7 +110,7 @@ CommandGenerator::State CommandGenerator::on(Turning s, Move m) {
       return Straight{1};
     } else if (m == Move::Continue) {
       push_cmd({
-        Command::Type::InPlaceTurn,
+        Command::Type::SmoothTurn,
         -2
       });
       return Straight{};
@@ -168,7 +168,7 @@ CommandGenerator::State CommandGenerator::on(Turning s, Move m) {
       return Straight{1};
     } else if (m == Move::Continue) {
       push_cmd({
-        Command::Type::InPlaceTurn,
+        Command::Type::SmoothTurn,
         2
       });
       return Straight{};
