@@ -21,7 +21,7 @@ constexpr double CURVE_POS_TOL = 0.008;   // m (arc length)
 constexpr double VEL_TOL = 0.06;          // m/s
 
 constexpr double DRIVE_ACCEL_SCALE = 0.5;
-constexpr double ROTATION_MAX_SPEED_SCALE = 0.1;
+constexpr double ROTATION_MAX_SPEED_SCALE = 0.2;
 constexpr double ROTATION_ACCEL_SCALE = 0.5;
 constexpr double CURVE_ACCEL_SCALE = 0.5;
 constexpr double CURVE_FRICTION_SPEED_SCALE = 0.3;
@@ -29,6 +29,8 @@ constexpr double CURVE_FRICTION_SPEED_SCALE = 0.3;
 constexpr double DRIVE_DEFAULT_MAX_SPEED = 0.1;
 
 constexpr double IR_VALID_RANGE = 0.16;
+constexpr double IR_DIAGONAL_RANGE = 0.14;
+constexpr double IR_DIAGONAL_CORRECTION = 0.45;
 constexpr double IR_CENTER_OFFSET = 0.005;
 constexpr double IR_LEFT_ONLY_SETPOINT = -0.07;
 constexpr double IR_RIGHT_ONLY_SETPOINT = 0.07;
@@ -49,6 +51,6 @@ struct SpeedProfile {
 inline constexpr SpeedProfile EXPLORE_SPEED{0.1, 0.1, 0.03, 0.1, 0.03};
 inline constexpr SpeedProfile FAST_SPEED{0.2, 0.2, 0.03, 0.2, 0.04};
 
-constexpr double MOTOR_KS = 0.45;
-constexpr double MOTOR_KV = 0.7;
+constexpr double MOTOR_KS = 3.42; // volts
+constexpr double MOTOR_KV = 5.32; // volts
 constexpr double MOTOR_KA = 0;
