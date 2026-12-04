@@ -89,9 +89,13 @@ private:
 };
 
 struct CommandTranslator {
-  int goalAngle = 0;
-  Cell goalCell{};
+  int octantAngle = 0;
+  double speed = 0;
+  Pose pose{}; // this is the robot's pose after the previous translated commands have been executed
 
+  Cell cell{};
+
+  void init(Cell c, WorldCoord xy, int octantAngle);
   std::unique_ptr<Action> translate(const Command& c, Robot& r, const SpeedProfile& sp);
 
 private:

@@ -38,20 +38,18 @@ struct YawPIDAction : Action {
 struct ProfiledDriveAction : Action {
   KinematicConstraints constraints;
   TrapezoidalProfile profile;
-
   PID positionPID{profilePIDConstants};
-  double refPos = 0;
-  double refVel = 0;
-  double setpoint;
-  double finalVelocity;
-  double error;
-  double angle;
-  double measurement = 0;
-  bool started = false;
-  WorldCoord prevCoord;
 
-  ProfiledDriveAction(double setpoint, double angle, double finalVelocity,
-                      double maxSpeed = DRIVE_DEFAULT_MAX_SPEED);
+  WorldCoord origin;
+  WorldCoord target;
+
+  double initialSpeed;
+  double finalSpeed;
+  double time = 0;
+
+  ProfiledDriveAction(WorldCoord origin, WorldCoord target,
+                      double initialSpeed, double finalSpeed,
+                      double maxSpeed);
   PID irPID = PID{IRadjust};
   PID gyroPID = PID{rot90PIDConstants};
 
@@ -62,20 +60,18 @@ struct ProfiledDriveAction : Action {
 struct ProfiledDriveActionDiagonal : Action {
   KinematicConstraints constraints;
   TrapezoidalProfile profile;
-
   PID positionPID{profilePIDConstants};
-  double refPos = 0;
-  double refVel = 0;
-  double setpoint;
-  double finalVelocity;
-  double error;
-  double angle;
-  double measurement = 0;
-  bool started = false;
-  WorldCoord prevCoord;
 
-  ProfiledDriveActionDiagonal(double setpoint, double angle, double finalVelocity,
-                      double maxSpeed = DRIVE_DEFAULT_MAX_SPEED);
+  WorldCoord origin;
+  WorldCoord target;
+
+  double initialSpeed;
+  double finalSpeed;
+  double time = 0;
+
+  ProfiledDriveActionDiagonal(WorldCoord origin, WorldCoord target,
+                              double initialSpeed, double finalSpeed,
+                              double maxSpeed = DRIVE_DEFAULT_MAX_SPEED);
   PID gyroPID = PID{diagonalGyroPIDConstants};
 
   void run(Robot &r) override;
@@ -86,17 +82,17 @@ struct ProfiledRotationAction : Action {
   KinematicConstraints constraints;
   TrapezoidalProfile profile;
   PID positionPID{profilePIDConstants};
-  double refPos = 0;
-  double refVel = 0;
-  double finalVelocity = 0;
-  bool started = false;
+
+  double targetTheta;
+  double sweep = 0;
+  double measured = 0;
   double prevTheta = 0;
-  double measurement = 0;
-  double error;
-  double setpoint;
+  double time = 0;
+  bool settling = false;
 
-  ProfiledRotationAction(double angle);
+  explicit ProfiledRotationAction(double targetTheta);
 
+  void begin(Robot &r) override;
   void run(Robot &r) override;
   void end(Robot &r) override;
 };
@@ -105,19 +101,20 @@ struct ProfiledCurveAction : Action {
   KinematicConstraints constraints;
   TrapezoidalProfile profile;
   PID positionPID{profilePIDConstants};
-  double refPos = 0;
-  double refVel = 0;
-  PID irPID = PID{IRadjust};
-  double finalVelocity;
-  double measurement = 0;
-  double radius;
-  bool started = false;
-  double prevTheta = 0;
-  double setpoint;
-  double error;
 
-  ProfiledCurveAction(double radius, double angle, double finalVelocity,
-                      double maxSpeed = 0.0);
+  Pose origin;
+  Pose target;
+
+  double initialSpeed;
+  double finalSpeed;
+  double time = 0;
+
+  double L;     // length of the arc from origin to target
+  double traveled = 0;  // distance travelled along the arc, integrated from wheel speed
+
+  ProfiledCurveAction(Pose origin, Pose target,
+                      double initialSpeed, double finalSpeed,
+                      double maxSpeed);
 
   void run(Robot &r) override;
   void end(Robot &r) override;

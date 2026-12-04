@@ -11,6 +11,7 @@ void StateMachine::init(Robot &r) {
 
   currentState = GoalState::GOAL_SEARCH;
   phase = phaseFor(currentState);
+  translator.init(Cell{0, 0}, START_XY, 0);
   r.init();
   a->begin(r);
 }
@@ -23,6 +24,7 @@ void StateMachine::initTest(Robot &r, const std::vector<Move> &moves,
 
   currentState = GoalState::TEST;
   phase = phaseFor(currentState);
+  translator.init(Cell{0, 0}, START_XY, 0);
   r.init();
   a->begin(r);
 }
@@ -35,11 +37,14 @@ void StateMachine::initDiagonalTest(Robot &r, int cells, double maxSpeed) {
   currentState = GoalState::TEST;
   phase = phaseFor(currentState);
 
-  const double theta = M_PI / 4.0;
   const double distance = cells * CELL_SIZE_METERS / std::sqrt(2.0);
+  const WorldCoord origin = DIAGONAL_START.xy;
+  const WorldCoord target =
+      origin + WorldCoord{distance * std::cos(DIAGONAL_START.theta),
+                          distance * std::sin(DIAGONAL_START.theta)};
   act = SequentialAction::make(
       DelayAction(3), DiagonalStartupAction{},
-      ProfiledDriveActionDiagonal{distance, theta, 0, maxSpeed});
+      ProfiledDriveActionDiagonal{origin, target, 0, 0, maxSpeed});
   a = &act;
   r.init();
   a->begin(r);
@@ -54,10 +59,12 @@ void StateMachine::switchState(GoalState state, Robot &r) {
   }
   r.map.allowUpdates(false);
   phase = phaseFor(state);
+  parked = false;
 
   switch (state) {
   case GoalState::FAST_PATH:
     startup = makeStartup();
+    translator.init(Cell{0, 0}, START_XY, 0);
     a = &startup;
     a->begin(r);
     r.driveDuty(0, 0);
@@ -102,13 +109,28 @@ void StateMachine::updateState(Cell at, Robot &r) {
 void StateMachine::tick(Robot &r) {
   r.update();
 
-  const WorldCoord pose = r.getWorldCoord();
-  const Cell at = cellOf(pose);
+  const Pose pose = r.getWorldCoord();
+  const Cell at = translator.cell;
   const Dir facing = dirOf(pose.theta);
 
-  if (a->completed()) {
+if (a->completed()) {
     a->end(r);
     Action *prev = a;
+
+    const bool exploring = currentState == GoalState::GOAL_SEARCH ||
+                           currentState == GoalState::RETURN;
+    if (exploring && atGoal(at, *phase.goal) && !parked) {
+      parked = true;
+      std::vector<std::unique_ptr<Action>> steps;
+      steps.push_back(std::make_unique<DeferredCommandAction>(
+          Command{Command::Type::InPlaceTurn, 0}, translator, EXPLORE_SPEED));
+      act = SequentialAction(std::move(steps));
+      a = &act;
+      a->begin(r);
+      a->run(r);
+      return;
+    }
+
     updateState(at, r);
 
     // hacky fix to allow the fastpath startup to run:
@@ -123,12 +145,11 @@ void StateMachine::tick(Robot &r) {
     }
 
     r.map.allowUpdates(phase.mapping);
-    r.observe();
-    translator.goalCell = at;
+    r.observe(at);
 
     if (currentState == GoalState::TEST && testFast) {
       r.io.printf("[test_fast]\n");
-      translator.goalAngle = 2 * static_cast<int>(facing);
+      translator.octantAngle = 2 * static_cast<int>(facing);
       act = movesToAction(testMoves, FAST_SPEED);
       testIndex = testMoves.size();
     } else if (currentState == GoalState::TEST) {
@@ -138,7 +159,7 @@ void StateMachine::tick(Robot &r) {
       act = movesToAction(moves, EXPLORE_SPEED);
     } else if (currentState == GoalState::FAST_PATH) {
       r.io.printf("[fast_path]\n");
-      translator.goalAngle = 2 * static_cast<int>(facing); // octants
+      translator.octantAngle = 2 * static_cast<int>(facing); // octants
       act = movesToAction(planFastRoute(r.map, *phase.goal, at, facing),
                           FAST_SPEED);
     } else {
@@ -160,12 +181,8 @@ SequentialAction StateMachine::movesToAction(const std::vector<Move> &moves,
   const std::vector<Command> commands = CommandGenerator{}.exec(moves);
   std::vector<std::unique_ptr<Action>> steps;
   for (size_t i = 0; i < commands.size(); ++i) {
-    SpeedProfile sp = speed;
-    if (commands[i].type == Command::Type::Forward && i + 1 < commands.size() &&
-        commands[i + 1].type == Command::Type::Stop)
-      sp.driveFinalVelocity = 0;
     steps.push_back(
-        std::make_unique<DeferredCommandAction>(commands[i], translator, sp));
+        std::make_unique<DeferredCommandAction>(commands[i], translator, speed));
   }
   return SequentialAction(std::move(steps));
 }
