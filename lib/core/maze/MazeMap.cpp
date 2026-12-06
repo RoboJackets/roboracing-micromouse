@@ -50,10 +50,10 @@ void MazeMap::observe(Cell at, const Pose &pose, double rotationRate,
   if (!inBounds(at))
     return;
 
-  if (std::abs(std::remainder(pose.theta, M_PI / 2.0)) > OBSERVE_MAX_HEADING_ERROR)
-    return;
-  if (std::abs(rotationRate) > OBSERVE_MAX_ROTATION_RATE)
-    return;
+  // if (std::abs(std::remainder(pose.theta, M_PI / 2.0)) > OBSERVE_MAX_HEADING_ERROR)
+  //   return;
+  // if (std::abs(rotationRate) > OBSERVE_MAX_ROTATION_RATE)
+  //   return;
 
   const Dir facing = dirOf(pose.theta);
   // const WorldCoord rel = cellRelative(pose, at);

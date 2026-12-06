@@ -41,8 +41,26 @@ KinematicState TrapezoidalProfile::calculate(double dt,
   double velocity = 0.0;
   double position = 0.0;
 
+  if (v0 >= 0.0 && vf > 0.0 && v0 * v0 - vf * vf > 2.0 * cts.maxAccel * D) {
+    double tB = (v0 - vf) / cts.maxAccel;
+    if (dt < tB) {
+      velocity = v0 - cts.maxAccel * dt;
+      position = v0 * dt - 0.5 * cts.maxAccel * dt * dt;
+    } else {
+      velocity = vf;
+      position = (v0 + vf) * 0.5 * tB + vf * (dt - tB);
+    }
+    return {setpoint.position + position * direction, velocity * direction};
+  }
+
   if (v0 < 0.0 || v0 * v0 - vf * vf > 2.0 * cts.maxAccel * D) {
     // moving away, or too fast to slow to vf in time: brake at max accel
+    double tStop = std::abs(v0) / cts.maxAccel;
+    if (dt >= tStop) {
+      double stopPosition = setpoint.position +
+                            direction * v0 * std::abs(v0) / (2.0 * cts.maxAccel);
+      return calculate(dt - tStop, {stopPosition, 0.0}, goal);
+    }
     double accel = v0 < 0.0 ? cts.maxAccel : -cts.maxAccel;
     velocity = v0 + accel * dt;
     position = v0 * dt + 0.5 * accel * dt * dt;
@@ -118,6 +136,10 @@ double TrapezoidalProfile::totalTime(KinematicState setpoint, KinematicState goa
 
   v0 = std::min(v0, cts.maxSpeed);
   vf = std::min(vf, cts.maxSpeed);
+
+  if (v0 >= 0.0 && vf > 0.0 && v0 * v0 - vf * vf > 2.0 * cts.maxAccel * D) {
+    return (v0 - std::sqrt(v0 * v0 - 2.0 * cts.maxAccel * D)) / cts.maxAccel;
+  }
 
   if (v0 < 0.0 || v0 * v0 - vf * vf > 2.0 * cts.maxAccel * D) {
     // calculate() brakes to a stop here, then profiles from rest

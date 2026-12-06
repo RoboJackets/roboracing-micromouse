@@ -50,8 +50,9 @@ struct ProfiledDriveAction : Action {
   ProfiledDriveAction(WorldCoord origin, WorldCoord target,
                       double initialSpeed, double finalSpeed,
                       double maxSpeed);
-  PID irPID = PID{IRadjust};
   PID gyroPID = PID{rot90PIDConstants};
+  double headingOffset = 0;
+  bool headingOffsetInit = false;
 
   void run(Robot &r) override;
   void end(Robot &r) override;

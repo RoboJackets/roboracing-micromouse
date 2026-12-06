@@ -1,6 +1,7 @@
 #include "Commands.h"
 
 #include "actions/ControlActions.h"
+#include "actions/EmptyAction.h"
 #include "maze/Maze.h"
 #include "robot/Robot.h"
 
@@ -189,8 +190,18 @@ std::unique_ptr<Action> CommandTranslator::translate(const Command& c, Robot& r,
   switch (c.type) {
     case Command::Type::Forward:
       return makeFwdAction(c.amt, r, sp);
-    case Command::Type::SmoothTurn:
-      return makeCurveAction(c.amt, r, sp);
+    case Command::Type::SmoothTurn: {
+      const Cell u = octantOffset(octantAngle);
+      const WorldCoord center{CELL_SIZE_METERS * (cell.x + 0.5),
+                              CELL_SIZE_METERS * (cell.y + 0.5)};
+      const double runUp = (center - pose.xy).dot(WorldCoord{static_cast<double>(u.x), static_cast<double>(u.y)});
+      if (runUp > CELL_SIZE_METERS / 2 - sp.entryOffset - 1e-3)
+        return makeCurveAction(c.amt, r, sp);
+      std::vector<std::unique_ptr<Action>> steps;
+      steps.push_back(makeInPlaceTurnAction(c.amt, r, sp));
+      steps.push_back(makeFwdAction(1, r, sp));
+      return std::make_unique<SequentialAction>(std::move(steps));
+    }
     case Command::Type::InPlaceTurn:
       return makeInPlaceTurnAction(c.amt, r, sp);
     case Command::Type::Stop: {
@@ -206,14 +217,17 @@ std::unique_ptr<Action> CommandTranslator::translate(const Command& c, Robot& r,
 }
 
 std::unique_ptr<Action> CommandTranslator::makeFwdAction(int8_t amt, Robot &r, const SpeedProfile &sp) {
+  if (amt == 0)
+    return std::make_unique<EmptyAction>();
+
   const Cell v = octantOffset(octantAngle);
   const Cell nextCell{cell.x + v.x * amt, cell.y + v.y * amt};
-  const WorldCoord nextPos{CELL_SIZE_METERS * (nextCell.x + 0.5 - 0.5 * v.x),
-                           CELL_SIZE_METERS * (nextCell.y + 0.5 - 0.5 * v.y)};
+  const WorldCoord nextPos{CELL_SIZE_METERS * (nextCell.x + 0.5 - 0.5 * v.x) + sp.entryOffset * v.x,
+                           CELL_SIZE_METERS * (nextCell.y + 0.5 - 0.5 * v.y) + sp.entryOffset * v.y};
 
   std::unique_ptr<Action> action =
     std::make_unique<ProfiledDriveAction>(pose.xy, nextPos, speed, sp.driveFinalVelocity, sp.maxSpeed);
-  
+
   // update translator state
   pose.xy = nextPos;
   speed = sp.driveFinalVelocity;
@@ -223,29 +237,38 @@ std::unique_ptr<Action> CommandTranslator::makeFwdAction(int8_t amt, Robot &r, c
 }
 
 std::unique_ptr<Action> CommandTranslator::makeCurveAction(int8_t amt, Robot& r, const SpeedProfile& sp) {
+    const Cell u = octantOffset(octantAngle);
     octantAngle += amt;
     octantAngle = normalizeOctant(octantAngle);
     const Cell v = octantOffset(octantAngle);
     const Cell nextCell{cell.x + v.x, cell.y + v.y};
-    
-    
-    const double nextTheta = M_PI / 2.0 - octantAngle * M_PI / 4.0;
-    const WorldCoord nextPos{CELL_SIZE_METERS * (nextCell.x + 0.5 - 0.5 * v.x),
-                             CELL_SIZE_METERS * (nextCell.y + 0.5 - 0.5 * v.y)};
 
-    std::unique_ptr<Action> action = std::make_unique<ProfiledCurveAction>(
+
+    const double nextTheta = M_PI / 2.0 - octantAngle * M_PI / 4.0;
+    const WorldCoord nextPos{CELL_SIZE_METERS * (nextCell.x + 0.5 - 0.5 * v.x) + sp.entryOffset * v.x,
+                             CELL_SIZE_METERS * (nextCell.y + 0.5 - 0.5 * v.y) + sp.entryOffset * v.y};
+
+    const double radius = CELL_SIZE_METERS / 2 - sp.entryOffset;
+    const Pose arcEnd{pose.xy + WorldCoord{radius * (u.x + v.x), radius * (u.y + v.y)}, nextTheta};
+
+    std::vector<std::unique_ptr<Action>> steps;
+    steps.push_back(std::make_unique<ProfiledCurveAction>(
       pose,
-      Pose{nextPos, nextTheta},
+      arcEnd,
       speed,
       sp.driveFinalVelocity,
       sp.maxSpeed
-    );
+    ));
+    if (sp.entryOffset > 0)
+      steps.push_back(std::make_unique<ProfiledDriveAction>(
+        arcEnd.xy, nextPos, sp.driveFinalVelocity, sp.driveFinalVelocity, sp.maxSpeed));
+    std::unique_ptr<Action> action = std::make_unique<SequentialAction>(std::move(steps));
 
     pose.xy = nextPos;
     pose.theta = nextTheta;
     speed = sp.driveFinalVelocity;
     cell = nextCell;
-
+  
     return action;
 }
 
