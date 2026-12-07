@@ -27,7 +27,7 @@ constexpr double ROTATION_ACCEL_SCALE = 0.5;
 constexpr double CURVE_ACCEL_SCALE = 0.5;
 constexpr double CURVE_FRICTION_SPEED_SCALE = 0.3;
 
-constexpr double CURVE_HEADING_KP = 3;
+constexpr double CURVE_HEADING_KP = 5;
 constexpr double CURVE_RADIAL_KP = 0;
 
 constexpr double DRIVE_CROSS_TRACK_KP = 15;
@@ -51,14 +51,12 @@ constexpr double CELL_STOP_SHORT = 0.01;
 struct SpeedProfile {
   double maxSpeed;
   double driveFinalVelocity;
-  double curveRadius;
   double curveFinalVelocity;
-  double curveTrailDistance;
   double entryOffset;
 };
 
-inline constexpr SpeedProfile EXPLORE_SPEED{0.1, 0.1, 0.03, 0.1, 0.03, 0.04};
-inline constexpr SpeedProfile FAST_SPEED{0.2, 0.2, 0.03, 0.2, 0.04, 0};
+inline constexpr SpeedProfile EXPLORE_SPEED{0.2, 0.2, 0.2, 0.04};
+inline constexpr SpeedProfile FAST_SPEED{0.4, 0.4, 0.4, 0};
 
 constexpr double MOTOR_KS = 3.42; // volts
 constexpr double MOTOR_KV = 5.32; // volts

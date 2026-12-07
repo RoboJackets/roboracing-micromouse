@@ -256,17 +256,17 @@ std::unique_ptr<Action> CommandTranslator::makeCurveAction(int8_t amt, Robot& r,
       pose,
       arcEnd,
       speed,
-      sp.driveFinalVelocity,
+      sp.curveFinalVelocity,
       sp.maxSpeed
     ));
     if (sp.entryOffset > 0)
       steps.push_back(std::make_unique<ProfiledDriveAction>(
-        arcEnd.xy, nextPos, sp.driveFinalVelocity, sp.driveFinalVelocity, sp.maxSpeed));
+        arcEnd.xy, nextPos, sp.curveFinalVelocity, sp.driveFinalVelocity, sp.maxSpeed));
     std::unique_ptr<Action> action = std::make_unique<SequentialAction>(std::move(steps));
 
     pose.xy = nextPos;
     pose.theta = nextTheta;
-    speed = sp.driveFinalVelocity;
+    speed = sp.entryOffset > 0 ? sp.driveFinalVelocity : sp.curveFinalVelocity;
     cell = nextCell;
   
     return action;
