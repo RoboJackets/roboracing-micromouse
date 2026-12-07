@@ -31,6 +31,7 @@ struct StateMachine {
   std::vector<Move> testMoves{};
   size_t testIndex = 0;
   bool testFast = false;
+  bool parked = false;
 
   static SequentialAction makeStartup() {
     return SequentialAction::make(DelayAction(3), StartupAction{});

@@ -115,9 +115,9 @@ inline Dir dirOf(double theta) {
   return Dir::South;
 }
 
-inline WorldCoord cellRelative(const WorldCoord &w, Cell c) {
-  return WorldCoord{w.x - c.x * CELL_SIZE_METERS, w.y - c.y * CELL_SIZE_METERS,
-                    w.theta};
+inline WorldCoord cellRelative(const Pose &w, Cell c) {
+  return WorldCoord{w.xy.x - c.x * CELL_SIZE_METERS,
+                    w.xy.y - c.y * CELL_SIZE_METERS};
 }
 
 struct Goals {
